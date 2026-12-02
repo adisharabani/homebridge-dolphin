@@ -23,7 +23,7 @@ module.exports = (hap) => {
 		constructor() {
 			super('Program Command', ProgramCommand.UUID, {
 				format: hap.Formats.DATA,
-				perms: [hap.Perms.WRITE]
+				perms: [hap.Perms.PAIRED_WRITE]
 			});
 		}
 	}
@@ -35,7 +35,7 @@ module.exports = (hap) => {
 		constructor() {
 			super('Program Data', ProgramData.UUID, {
 				format: hap.Formats.DATA,
-				perms: [hap.Perms.READ, hap.Perms.NOTIFY]
+				perms: [hap.Perms.PAIRED_READ, hap.Perms.NOTIFY]
 			});
 		}
 	}
@@ -49,7 +49,7 @@ module.exports = (hap) => {
 				unit: hap.Units.PERCENTAGE,
 				minValue: 0,
 				maxValue: 100,
-				perms: [hap.Perms.READ, hap.Perms.NOTIFY]
+				perms: [hap.Perms.PAIRED_READ, hap.Perms.NOTIFY]
 			});
 		}
 	}
