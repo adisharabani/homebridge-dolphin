@@ -124,6 +124,20 @@ class Thermostat {
 			})
 			.onSet(this.stateManager.set.TargetTemperature)
 
+		// Accessories cached by older versions keep these custom characteristics with the old
+		// (HAP-NodeJS 1) permissions, which HAP-NodeJS 2 reads as null and then excludes the whole
+		// accessory. Give any cached copy the current permissions (keeps the accessory's IDs).
+		for (const custom of [this.customCharacteristic.ValvePosition, this.customCharacteristic.ProgramCommand, this.customCharacteristic.ProgramData]) {
+			const cached = this.ThermostatService.characteristics.find(c => c.UUID === custom.UUID)
+			if (cached) {
+				const perms = new custom().props.perms
+				if (JSON.stringify(cached.props.perms) !== JSON.stringify(perms)) {
+					this.log.easyDebug(`Fixing permissions of cached characteristic '${cached.displayName}'`)
+					cached.setProps({ perms })
+				}
+			}
+		}
+
 		if (this.enableHistoryStorage) {
 			this.log.easyDebug('Starting optional Characteristics for History...')
 			this.ThermostatService.addOptionalCharacteristic(this.customCharacteristic.ValvePosition)
