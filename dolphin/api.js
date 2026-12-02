@@ -1,198 +1,117 @@
 const axios = require('axios');
-const FormData = require('form-data');
 
-let log, token
+// Dolphin cloud API, the "HA/V1" version (the one the Dolphin Home Assistant integration uses).
+// The older V2 endpoints (getSecretKey + secretKey) answer every request with
+// "authentication failed" since late 2026.
+//   getAPIkey.php            email, password            -> API key (plain text)
+//   getMainScreenData.php    deviceName, email, API_Key -> state
+//   setFixedTemperature.php  + temperature              -> keep the water at this temperature
+//   turnOnManually.php       + temperature              -> heat once until it reaches this temperature
+//   turnOffManually.php / turnOffFixedTemperature.php
+const API = 'https://api.dolphinboiler.com/HA/V1/'
 const REQUEST_TIMEOUT = 10000
+
+let log, apiKey
 
 module.exports = function (platform) {
 	log = platform.log
 	let statePromise
-	let tokenPromise
+	let keyPromise
 
-	const getSecretKey = () => {
-		if (token)
-			return Promise.resolve(token)
+	const getAPIKey = () => {
+		if (apiKey)
+			return Promise.resolve(apiKey)
 
-		if (!tokenPromise) {
-			tokenPromise = new Promise((resolve, reject) => {
-				let data = new FormData();
-				data.append('email', platform.email);
-				data.append('password', platform.password);
-				
-				const config = {
-					method: 'post',
-					url: 'https://api.dolphinboiler.com/V2/getSecretKey.php',
-					headers: { 
-						...data.getHeaders()
-					},
-					data : data
-				}
-
-				axiosRequest(config)
-					.then(response => {
-						if (response.access_token) {
-							token = response.access_token
-							resolve(token)
-						} else reject(response)
-					})
-					.catch(error => {
-						reject(error)
-					})
-					.finally(() => {
-						tokenPromise = null
-					})
-			})
+		if (!keyPromise) {
+			keyPromise = post('getAPIkey.php', { email: platform.email, password: platform.password })
+				.then(data => {
+					const key = typeof data === 'string' ? data.trim().replace(/^"|"$/g, '') : ''
+					if (key.length < 20)
+						throw new Error(`Login failed: ${JSON.stringify(data)}`)
+					apiKey = key
+					return apiKey
+				})
+				.finally(() => {
+					keyPromise = null
+				})
 		}
-		return tokenPromise
+		return keyPromise
+	}
+
+	// Calls an endpoint with the device and API key; logs in again once if the key has expired.
+	const call = async (endpoint, deviceName, fields = {}) => {
+		for (let attempt = 1; attempt <= 2; attempt++) {
+			let key
+			try {
+				key = await getAPIKey()
+			} catch (err) {
+				log.easyDebug(`Can't get API key: ${err}`)
+				throw err
+			}
+			try {
+				return await post(endpoint, { deviceName, email: platform.email, API_Key: key, ...fields })
+			} catch (err) {
+				if (attempt === 1 && String(err).toLowerCase().includes('auth')) {
+					apiKey = null
+					continue
+				}
+				throw err
+			}
+		}
 	}
 
 	return {
-	
+
 		getState: async (deviceName) => {
-			let secretKey
-			try {
-				secretKey = await getSecretKey()
-			} catch (err) {
-				log.easyDebug(`Can't Get Secret Key: ${err}`)
-				throw err
-			}
-			
 			if (!statePromise) {
-				statePromise = new Promise((resolve, reject) => {
-					
-					let data = new FormData();
-					data.append('deviceName', deviceName);
-					data.append('email', platform.email);
-					data.append('secretKey', secretKey);
-					
-					const config = {
-						method: 'post',
-						url: 'https://api.dolphinboiler.com/V2/getMainScreenData.php',
-						headers: { 
-							...data.getHeaders()
-						},
-						data : data
-					};
-
-					axiosRequest(config)
-						.then(response => {
-							resolve(response)
-						})
-						.catch(error => {
-							reject(error)
-						})
-						.finally(() => {
-							statePromise = null
-						})
-
-				})
+				statePromise = call('getMainScreenData.php', deviceName)
+					.finally(() => {
+						statePromise = null
+					})
 			}
 			return statePromise
-
 		},
-	
+
 		setFixedTemperature: async (deviceName, targetTemperature) => {
-			let secretKey
-			try {
-				secretKey = await getSecretKey()
-			} catch (err) {
-				log.easyDebug(`Can't Get Secret Key: ${err}`)
-				throw err
-			}
-
-			let data = new FormData();
-			data.append('deviceName', deviceName);
-			data.append('email', platform.email);
-			data.append('secretKey', secretKey);
-			data.append('temperature', targetTemperature || '');
-			
-			const config = {
-				method: 'post',
-				url: 'https://api.dolphinboiler.com/V2/setFixedTemperature.php',
-				headers: { 
-					...data.getHeaders()
-				},
-				data : data
-			};
-			
-			return axiosRequest(config)
+			return call('setFixedTemperature.php', deviceName, { temperature: targetTemperature || '' })
 		},
-	
-		turnOn: async (deviceName, targetTemperature, quantity) => {
-			let secretKey
-			try {
-				secretKey = await getSecretKey()
-			} catch (err) {
-				log.easyDebug(`Can't Get Secret Key: ${err}`)
-				throw err
-			}
 
-			let data = new FormData();
-			data.append('deviceName', deviceName);
-			data.append('email', platform.email);
-			data.append('secretKey', secretKey);
-			data.append('quantity', quantity || '');
-			data.append('targetTemperature', targetTemperature || '');
-			
-			const config = {
-				method: 'post',
-				url: 'https://api.dolphinboiler.com/V2/turnOnManually.php',
-				headers: { 
-					...data.getHeaders()
-				},
-				data : data
-			};
-			
-			return axiosRequest(config)
+		// The HA/V1 API heats to a temperature; for "N showers" pass that shower count's temperature.
+		turnOn: async (deviceName, targetTemperature) => {
+			return call('turnOnManually.php', deviceName, { temperature: targetTemperature || '' })
 		},
-	
+
 		turnOff: async (deviceName) => {
-			let secretKey
-			try {
-				secretKey = await getSecretKey()
-			} catch (err) {
-				log.easyDebug(`Can't Get Secret Key: ${err}`)
-				throw err
-			}
-
-
-			let data = new FormData();
-			data.append('deviceName', deviceName);
-			data.append('email', platform.email);
-			data.append('secretKey', secretKey);
-			
-			const config = {
-				method: 'post',
-				url: 'https://api.dolphinboiler.com/V2/turnOffManually.php',
-				headers: { 
-					...data.getHeaders()
-				},
-				data : data
-			};
-			
-			return axiosRequest(config)
+			// Heat may come from a manual run or from a fixed temperature: stop both.
+			await call('turnOffFixedTemperature.php', deviceName).catch(err => log.easyDebug(`turnOffFixedTemperature: ${err}`))
+			return call('turnOffManually.php', deviceName)
 		}
 	}
 }
 
-const axiosRequest = (config) => {
+const post = (endpoint, fields) => {
 	return new Promise((resolve, reject) => {
-		config.timeout = REQUEST_TIMEOUT
+		const config = {
+			method: 'post',
+			url: API + endpoint,
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			data: new URLSearchParams(fields).toString(),
+			timeout: REQUEST_TIMEOUT
+		}
 		axios(config)
 			.then(function (response) {
-				const res = response
-				if (res.error || res.data.Error) {
-					reject(res.error || res.data.Error)
+				const data = response.data
+				if (data && data.Error) {
+					reject(data.Error)
 					return
 				}
-				log.easyDebug('Response:', JSON.stringify(res.data))
-				resolve(res.data)
+				log.easyDebug('Response:', endpoint === 'getAPIkey.php' ? '(API key)' : JSON.stringify(data))
+				resolve(data)
 			})
 			.catch(function (error) {
 				try {
-					const errMessage = error.toJSON().message
-					reject(errMessage)
-				} catch(err) {
+					reject(error.toJSON().message)
+				} catch (err) {
 					reject(error)
 				}
 			})

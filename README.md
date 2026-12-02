@@ -1,3 +1,5 @@
+> **Fork by Adi Sharabani** of [nitaybz/homebridge-dolphin](https://github.com/nitaybz/homebridge-dolphin) (MIT). Changes: uses Dolphin's current cloud API (`/HA/V1/`, the old `/V2/` one rejects every request since late 2026), logs in again when the key expires, and works with Homebridge 2 / HAP-NodeJS 2 (permission names). The package name stays `homebridge-dolphin`, so existing accessories keep working.
+
 <img src="https://github.com/nitaybz/homebridge-dolphin/raw/master/branding/dolphin_homebridge.png" width="400px">
 
 

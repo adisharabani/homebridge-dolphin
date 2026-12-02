@@ -89,11 +89,13 @@ module.exports = (device, platform) => {
 	}
 
 	const setUpdate = (res) => {
-		const state = res.Status
+		const state = res && res.Status
 		device.ignoreOnCommand = false
 		device.setCommands = []
 		if (state)
 			setTimeout(() => updateDeviceState(state), 1000)
+		else   // the HA/V1 commands don't return the new state: read it shortly after
+			setTimeout(() => dolphinApi.getState(device.deviceName).then(updateDeviceState).catch(() => {}), 2000)
 	}
 
 	const errHandler = (err) => {
@@ -160,9 +162,15 @@ module.exports = (device, platform) => {
 			},
 
 			ShowerSwitch: (numberOfShowers) => {
+				// The API heats to a temperature: use the one Dolphin lists for this many showers
+				const drop = (device.state.showerTemperature || []).find(shower => shower.drop == numberOfShowers)
+				if (!drop) {
+					log.error(`No temperature known for ${numberOfShowers} showers yet`)
+					return Promise.reject(HapError())
+				}
 				device.boilRequested = true
-				log.easyDebug(`Turning ON Device ${device.deviceName} for ${numberOfShowers} Showers`)
-				return dolphinApi.turnOn(device.deviceName, '', numberOfShowers)
+				log.easyDebug(`Turning ON Device ${device.deviceName} for ${numberOfShowers} Showers (${drop.temp}ºC)`)
+				return dolphinApi.turnOn(device.deviceName, drop.temp)
 					.then(setUpdate)
 					.catch(errHandler)
 			}

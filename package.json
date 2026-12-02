@@ -1,12 +1,16 @@
 {
   "name": "homebridge-dolphin",
-  "version": "0.5.5",
+  "version": "0.5.5-adish",
   "repository": {
     "type": "git",
-    "url": "git://github.com/nitaybz/homebridge-dolphin.git"
+    "url": "git+https://github.com/adisharabani/homebridge-dolphin.git"
   },
-  "description": "Dolphin Boiler - Smart Water Heating Control: https://www.dolphinboiler.com/",
+  "description": "Dolphin Boiler - Smart Water Heating Control: https://www.dolphinboiler.com/ (fork of homebridge-dolphin by @nitaybz)",
   "license": "MIT",
+  "author": "Adi Sharabani",
+  "contributors": [
+    "nitaybz (original author, https://github.com/nitaybz/homebridge-dolphin)"
+  ],
   "keywords": [
     "homebridge-plugin",
     "dolphin",
@@ -15,9 +19,9 @@
     "smart ac"
   ],
   "bugs": {
-    "url": "https://github.com/nitaybz/homebridge-dolphin/issues"
+    "url": "https://github.com/adisharabani/homebridge-dolphin/issues"
   },
-  "homepage": "https://github.com/nitaybz/homebridge-dolphin#readme",
+  "homepage": "https://github.com/adisharabani/homebridge-dolphin#readme",
   "engines": {
     "node": ">=14.5.0",
     "homebridge": ">=1.3.4"
